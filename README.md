@@ -26,19 +26,20 @@ Dopóki sam pracujesz, program nic nie robi.
 - `SetThreadExecutionState` zapobiega uśpieniu komputera i wygaszaniu ekranu
 
 ## Budowanie
-Wymagany Windows i [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Wymagany Windows i [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) lub nowsze.
+Pełna instrukcja z linkami do pobrania narzędzi jest w **[BUILD.md](BUILD.md)**.
+
+W skrócie: dwuklik na `build-dotnet.cmd` albo w PowerShell:
 
 ```powershell
-dotnet publish -c Release -o publish\net8
+.\build-dotnet.ps1
 ```
 
-Lub w **Visual Studio 2022**: otwórz `MouseRunner.sln` i wybierz Kompilowanie → Kompiluj rozwiązanie (Ctrl+Shift+B).
+Skrypt tworzy mały plik `publish\win-x64-framework\MouseRunner.exe`, który wymaga .NET 8 Desktop Runtime,
+oraz samodzielny `publish\win-x64-selfcontained\MouseRunner.exe`, który działa bez instalowania .NET.
 
-Bez SDK, wbudowanym w Windows kompilatorem .NET Framework 4.8:
-
-```powershell
-.\build.ps1
-```
+Projekt możesz też zbudować w **Visual Studio 2022** (`MouseRunner.sln`, Ctrl+Shift+B)
+albo bez SDK, skryptem `build.ps1`, który używa kompilatora .NET Framework 4.8 wbudowanego w Windows.
 
 ## Struktura
 | Plik | Opis |
@@ -47,6 +48,9 @@ Bez SDK, wbudowanym w Windows kompilatorem .NET Framework 4.8:
 | `TrayContext.cs` | ikona w zasobniku, menu, zegary, ustawienia, autostart |
 | `Native.cs` | wywołania WinAPI: bezczynność, ruch myszy, blokada uśpienia |
 | `IconFactory.cs` | rysowanie animowanej ikony myszki i eksport `app.ico` |
+| `build-dotnet.ps1` / `.cmd` | kompilacja przez .NET SDK (wersja framework i samodzielna) |
+| `build.ps1` | kompilacja awaryjna bez SDK (.NET Framework 4.8) |
+| `BUILD.md` | instrukcja kompilacji i linki do pobrania narzędzi |
 
 ## Uwaga
 Przed użyciem sprawdź, czy zasady w Twojej firmie dopuszczają takie narzędzia.
