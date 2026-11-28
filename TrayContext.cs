@@ -16,8 +16,9 @@ namespace MouseRunner
         private readonly NotifyIcon _tray;
         private readonly Timer _checkTimer;
         private readonly Timer _animTimer;
-        private readonly Icon[] _activeFrames;
-        private readonly Icon _pausedIcon;
+        private Icon[] _activeFrames;
+        private Icon _pausedIcon;
+        private bool _darkTaskbar;
 
         private readonly ToolStripMenuItem _enabledItem;
         private readonly ToolStripMenuItem _displayItem;
@@ -34,11 +35,7 @@ namespace MouseRunner
         {
             LoadSettings();
 
-            int size = SystemInformation.SmallIconSize.Width;
-            _activeFrames = new Icon[IconFactory.FrameCount];
-            for (int i = 0; i < _activeFrames.Length; i++)
-                _activeFrames[i] = IconFactory.CreateIcon(size, i, true);
-            _pausedIcon = IconFactory.CreateIcon(size, 0, false);
+            BuildIcons(IconFactory.IsDarkTaskbar());
 
             _enabledItem = new ToolStripMenuItem("Aktywny", null, delegate { SetEnabled(!_enabled); });
             _enabledItem.Font = new Font(_enabledItem.Font, FontStyle.Bold);
@@ -97,8 +94,31 @@ namespace MouseRunner
                 ToolTipIcon.Info);
         }
 
+        private void BuildIcons(bool dark)
+        {
+            Icon[] oldFrames = _activeFrames;
+            Icon oldPaused = _pausedIcon;
+
+            // Największy rozmiar, jaki Windows wyświetla w zasobniku przy bieżącym skalowaniu DPI
+            int size = SystemInformation.SmallIconSize.Width;
+            _darkTaskbar = dark;
+            _activeFrames = new Icon[IconFactory.FrameCount];
+            for (int i = 0; i < _activeFrames.Length; i++)
+                _activeFrames[i] = IconFactory.CreateIcon(size, i, true, dark);
+            _pausedIcon = IconFactory.CreateIcon(size, 0, false, dark);
+
+            if (_tray != null)
+                _tray.Icon = _enabled ? _activeFrames[_frame % _activeFrames.Length] : _pausedIcon;
+            if (oldFrames != null) foreach (var ic in oldFrames) ic.Dispose();
+            if (oldPaused != null) oldPaused.Dispose();
+        }
+
         private void CheckIdle()
         {
+            // Przełączenie motywu jasny/ciemny – przerysuj ikonę
+            bool dark = IconFactory.IsDarkTaskbar();
+            if (dark != _darkTaskbar) BuildIcons(dark);
+
             if (!_enabled) return;
             if (Native.IdleTime().TotalSeconds >= _intervalSec)
             {

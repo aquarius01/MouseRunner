@@ -11,7 +11,24 @@ namespace MouseRunner
     {
         public const int FrameCount = 4;
 
-        public static Bitmap Draw(int size, int frame, bool active)
+        /// <summary>Czy pasek zadań używa ciemnego motywu (wtedy kontury są jasne).</summary>
+        public static bool IsDarkTaskbar()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    object v = key == null ? null : key.GetValue("SystemUsesLightTheme");
+                    return v == null || Convert.ToInt32(v) == 0;
+                }
+            }
+            catch { return true; }
+        }
+
+        // Rysunek w siatce 32x32 wypełnia cały kwadrat: w zasobniku (16x16 px przy 100%)
+        // myszka jest możliwie duża, a grube kontury pozostają czytelne.
+        public static Bitmap Draw(int size, int frame, bool active, bool dark)
         {
             var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
@@ -21,70 +38,66 @@ namespace MouseRunner
                 g.Clear(Color.Transparent);
                 g.ScaleTransform(size / 32f, size / 32f);
 
-                Color body = active ? Color.FromArgb(255, 120, 125, 140) : Color.FromArgb(255, 150, 150, 150);
-                Color outline = active ? Color.FromArgb(255, 40, 42, 55) : Color.FromArgb(255, 90, 90, 90);
-                Color ear = active ? Color.FromArgb(255, 245, 150, 170) : Color.FromArgb(255, 195, 195, 195);
-                float bob = active && (frame % 2 == 1) ? -1f : 0f; // podskok w biegu
+                Color body, outline, ear, eye;
+                if (dark)
+                {
+                    body = active ? Color.FromArgb(255, 125, 132, 155) : Color.FromArgb(255, 95, 95, 95);
+                    outline = active ? Color.FromArgb(255, 245, 246, 250) : Color.FromArgb(255, 165, 165, 165);
+                    eye = Color.FromArgb(255, 20, 20, 28);
+                }
+                else
+                {
+                    body = active ? Color.FromArgb(255, 165, 172, 190) : Color.FromArgb(255, 175, 175, 175);
+                    outline = active ? Color.FromArgb(255, 25, 27, 38) : Color.FromArgb(255, 95, 95, 95);
+                    eye = outline;
+                }
+                ear = active ? Color.FromArgb(255, 255, 110, 150) : Color.FromArgb(255, 205, 205, 205);
+                float b = active && (frame % 2 == 1) ? -1f : 0f; // podskok w biegu
 
-                using (var outlinePen = new Pen(outline, 1.6f))
-                using (var legPen = new Pen(outline, 2.2f))
-                using (var tailPen = new Pen(outline, 1.8f))
+                using (var silhouettePen = new Pen(outline, 4.4f))
+                using (var legPen = new Pen(outline, 3.6f))
+                using (var tailPen = new Pen(outline, 2.8f))
                 using (var bodyBrush = new SolidBrush(body))
                 using (var earBrush = new SolidBrush(ear))
-                using (var dark = new SolidBrush(outline))
+                using (var eyeBrush = new SolidBrush(eye))
+                using (var head = new GraphicsPath())
                 {
+                    silhouettePen.LineJoin = LineJoin.Round;
                     legPen.StartCap = legPen.EndCap = LineCap.Round;
                     tailPen.StartCap = tailPen.EndCap = LineCap.Round;
 
-                    // Linie prędkości
-                    if (active)
+                    var bodyRect = new RectangleF(3.5f, 10.5f + b, 21.5f, 15.5f);
+                    var earRect = new RectangleF(12f, 2.2f + b, 11f, 11f);
+                    head.AddPolygon(new[]
                     {
-                        using (var speed = new Pen(Color.FromArgb(200, 70, 160, 230), 1.6f))
-                        {
-                            speed.StartCap = speed.EndCap = LineCap.Round;
-                            float s = (frame % 2) * 1.5f;
-                            g.DrawLine(speed, 0.5f + s, 11f, 4.5f + s, 11f);
-                            g.DrawLine(speed, 1.5f - s, 15f, 5f - s, 15f);
-                        }
-                    }
+                        new PointF(16.5f, 10f + b),
+                        new PointF(23.5f, 9f + b),
+                        new PointF(29.8f, 18.5f + b),
+                        new PointF(24f, 24.5f + b),
+                        new PointF(16.5f, 25f + b)
+                    });
 
-                    // Nóżki – różne ustawienia w kolejnych klatkach
-                    float[][] legs = active ? LegFrames[frame % FrameCount] : LegFrames[0];
+                    // Ogon podwinięty do góry wzdłuż lewej krawędzi
+                    float wag = active ? (frame % 2 == 0 ? 1.5f : -1.5f) : 0f;
+                    g.DrawBezier(tailPen, 6f, 19f + b, 1.4f, 19f + b, 1.6f, 7f + b, 5.5f + wag, 4.8f + b);
+
+                    // Nóżki (stopy zawsze przy dolnej krawędzi)
+                    float[][] legs = active ? LegFrames[frame % FrameCount] : LegFrames[1];
                     foreach (var l in legs)
-                        g.DrawLine(legPen, l[0], l[1] + bob, l[2], l[3]);
+                        g.DrawLine(legPen, l[0], l[1] + b, l[2], l[3]);
 
-                    // Ogon
-                    float wag = active ? (frame % 2 == 0 ? 2f : -1.5f) : 0f;
-                    g.DrawBezier(tailPen, 8f, 19f + bob, 4f, 20f + bob, 3f, 13f + wag, 0.8f, 16f + wag);
-
-                    // Tułów i głowa
-                    var bodyRect = new RectangleF(6.5f, 11.5f + bob, 17f, 11f);
+                    // Wspólny kontur sylwetki: najpierw grube obrysy, potem wypełnienia na wierzchu
+                    g.DrawEllipse(silhouettePen, bodyRect);
+                    g.DrawPath(silhouettePen, head);
+                    g.DrawEllipse(silhouettePen, earRect);
                     g.FillEllipse(bodyBrush, bodyRect);
-                    g.DrawEllipse(outlinePen, bodyRect);
-
-                    using (var head = new GraphicsPath())
-                    {
-                        head.AddPolygon(new[]
-                        {
-                            new PointF(18f, 11.5f + bob),
-                            new PointF(24f, 11f + bob),
-                            new PointF(31f, 17.5f + bob),
-                            new PointF(24f, 21.5f + bob),
-                            new PointF(18f, 21f + bob)
-                        });
-                        g.FillPath(bodyBrush, head);
-                        g.DrawPath(outlinePen, head);
-                    }
-
-                    // Ucho
-                    var earRect = new RectangleF(17.5f, 6f + bob, 7.5f, 7.5f);
+                    g.FillPath(bodyBrush, head);
                     g.FillEllipse(bodyBrush, earRect);
-                    g.DrawEllipse(outlinePen, earRect);
-                    g.FillEllipse(earBrush, 19.3f, 7.8f + bob, 4f, 4f);
 
-                    // Oko i nosek
-                    g.FillEllipse(dark, 24.2f, 14.2f + bob, 2.3f, 2.3f);
-                    g.FillEllipse(earBrush, 29.6f, 16.6f + bob, 2.2f, 2.2f);
+                    // Wnętrze ucha, oko i nosek
+                    g.FillEllipse(earBrush, 14.6f, 4.8f + b, 5.8f, 5.8f);
+                    g.FillEllipse(eyeBrush, 22.6f, 13.6f + b, 3.8f, 3.8f);
+                    g.FillEllipse(earBrush, 27.6f, 16.8f + b, 3.6f, 3.6f);
                 }
             }
             return bmp;
@@ -93,15 +106,15 @@ namespace MouseRunner
         // Każda noga: x1, y1 (przy tułowiu), x2, y2 (stopa)
         private static readonly float[][][] LegFrames =
         {
-            new[] { new[] { 10f, 21f, 7f, 28f },  new[] { 19f, 21f, 23f, 28f } },   // rozkrok
-            new[] { new[] { 10f, 21f, 10f, 27f }, new[] { 19f, 21f, 19f, 27f } },   // pod tułowiem
-            new[] { new[] { 10f, 21f, 14f, 28f }, new[] { 19f, 21f, 16f, 28f } },   // skrzyżowane
-            new[] { new[] { 10f, 21f, 10f, 27f }, new[] { 19f, 21f, 19f, 27f } },
+            new[] { new[] { 8f, 24f, 4f, 30.2f },  new[] { 19f, 24f, 23f, 30.2f } },  // rozkrok
+            new[] { new[] { 8f, 24f, 8f, 30.2f },  new[] { 19f, 24f, 19f, 30.2f } },  // pod tułowiem
+            new[] { new[] { 8f, 24f, 12f, 30.2f }, new[] { 19f, 24f, 15f, 30.2f } },  // skrzyżowane
+            new[] { new[] { 8f, 24f, 8f, 30.2f },  new[] { 19f, 24f, 19f, 30.2f } },
         };
 
-        public static Icon CreateIcon(int size, int frame, bool active)
+        public static Icon CreateIcon(int size, int frame, bool active, bool dark)
         {
-            using (var bmp = Draw(size, frame, active))
+            using (var bmp = Draw(size, frame, active, dark))
             {
                 IntPtr h = bmp.GetHicon();
                 // Klonujemy, by móc od razu zwolnić uchwyt GDI.
@@ -121,7 +134,7 @@ namespace MouseRunner
             var pngs = new byte[sizes.Length][];
             for (int i = 0; i < sizes.Length; i++)
             {
-                using (var bmp = Draw(sizes[i], 0, true))
+                using (var bmp = Draw(sizes[i], 0, true, false))
                 using (var ms = new MemoryStream())
                 {
                     bmp.Save(ms, ImageFormat.Png);
